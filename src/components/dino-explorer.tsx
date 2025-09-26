@@ -5,14 +5,12 @@ import type { Dinosaur, Filters } from '@/lib/types';
 import { SidebarProvider, Sidebar, SidebarInset } from '@/components/ui/sidebar';
 import { FilterPanel } from '@/components/filter-panel';
 import { DinoMap } from '@/components/dino-map';
-import { APIProvider } from '@vis.gl/react-google-maps';
 
 interface DinoExplorerProps {
   initialDinos: Dinosaur[];
-  apiKey: string;
 }
 
-export default function DinoExplorer({ initialDinos, apiKey }: DinoExplorerProps) {
+export default function DinoExplorer({ initialDinos }: DinoExplorerProps) {
   const [filters, setFilters] = useState<Filters>({
     era: 'All',
     type: 'All',
@@ -38,28 +36,26 @@ export default function DinoExplorer({ initialDinos, apiKey }: DinoExplorerProps
   }, [initialDinos, filters]);
 
   return (
-    <APIProvider apiKey={apiKey}>
-      <SidebarProvider>
-        <div className="flex h-screen w-full">
-          <Sidebar>
-            <FilterPanel
-              filters={filters}
-              setFilters={setFilters}
-              dinosaurTypes={dinosaurTypes}
-              totalCount={initialDinos.length}
-              filteredCount={filteredDinos.length}
-            />
-          </Sidebar>
-          <SidebarInset>
-            <DinoMap 
-              dinos={filteredDinos} 
-              selectedDino={selectedDino}
-              onMarkerClick={setSelectedDino}
-              onCloseClick={() => setSelectedDino(null)}
-            />
-          </SidebarInset>
-        </div>
-      </SidebarProvider>
-    </APIProvider>
+    <SidebarProvider>
+      <div className="flex h-screen w-full">
+        <Sidebar>
+          <FilterPanel
+            filters={filters}
+            setFilters={setFilters}
+            dinosaurTypes={dinosaurTypes}
+            totalCount={initialDinos.length}
+            filteredCount={filteredDinos.length}
+          />
+        </Sidebar>
+        <SidebarInset>
+          <DinoMap 
+            dinos={filteredDinos} 
+            selectedDino={selectedDino}
+            onMarkerClick={setSelectedDino}
+            onCloseClick={() => setSelectedDino(null)}
+          />
+        </SidebarInset>
+      </div>
+    </SidebarProvider>
   );
 }

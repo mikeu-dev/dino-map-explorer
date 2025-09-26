@@ -23,7 +23,22 @@ interface DinoMapProps {
   onCloseClick: () => void;
 }
 
-const dinoIconSVG = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="hsl(181 49% 46%)" stroke="white" stroke-width="1"><path d="M14.2 8.15c-.32.4-.69.75-1.12.98-1.55.85-3.32.44-4.3-1.02-.91-1.38-.63-3.23.6-4.47.19-.2.4-.38.62-.55 2.4-1.83 5.38-1.4 7.08.8.8.98 1.13 2.22.95 3.44" /><path d="M5.5 13.5c-1.34.42-2.68.2-3.7-.62-1.4-1.13-1.6-3.05-.68-4.43" /><path d="M12.5 21.5c-1.42.02-2.81-.38-3.93-1.2-2.13-1.55-2.6-4.4-1.02-6.49.1-.13.2-.25.32-.37" /><path d="M19.5 18.5c.32-1.38.03-2.88-.8-3.95-1.18-1.52-3.15-2.1-4.9-1.53" /></svg>`)}`;
+const typeColors: Record<string, string> = {
+  'Theropoda': 'hsl(348, 83%, 47%)',   // Red
+  'Sauropoda': 'hsl(210, 83%, 47%)',   // Blue
+  'Ornithopoda': 'hsl(120, 83%, 47%)', // Green
+  'Ceratopsia': 'hsl(48, 83%, 47%)',   // Yellow
+  'Stegosauria': 'hsl(270, 83%, 47%)', // Purple
+  'Ankylosauria': 'hsl(30, 83%, 47%)', // Orange
+  'Other': 'hsl(0, 0%, 50%)',          // Gray
+  'Unknown': 'hsl(0, 0%, 50%)',        // Gray
+};
+
+const createDinoIcon = (dinoType: string) => {
+  const color = typeColors[dinoType] || typeColors['Unknown'];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="${color}" stroke="white" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.2 8.15c-.32.4-.69.75-1.12.98-1.55.85-3.32.44-4.3-1.02-.91-1.38-.63-3.23.6-4.47.19-.2.4-.38.62-.55 2.4-1.83 5.38-1.4 7.08.8.8.98 1.13 2.22.95 3.44" /><path d="M5.5 13.5c-1.34.42-2.68.2-3.7-.62-1.4-1.13-1.6-3.05-.68-4.43" /><path d="M12.5 21.5c-1.42.02-2.81-.38-3.93-1.2-2.13-1.55-2.6-4.4-1.02-6.49.1-.13.2-.25.32-.37" /><path d="M19.5 18.5c.32-1.38.03-2.88-.8-3.95-1.18-1.52-3.15-2.1-4.9-1.53" /></svg>`;
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+};
 
 
 export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: DinoMapProps) {
@@ -64,22 +79,22 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
   
   useEffect(() => {
     if (!map) return;
-
+  
     const clickHandler = (e: any) => {
-        let featureFound = false;
-        map.forEachFeatureAtPixel(e.pixel, (feature) => {
-            if (featureFound) return;
-            const dino = (feature as Feature<Point>).get('dino') as Dinosaur;
-            if (dino) {
-                map.getView().animate({ center: fromLonLat([dino.lng, dino.lat]), zoom: 6, duration: 500 });
-                onMarkerClick(dino);
-                featureFound = true;
-            }
-        });
+      let featureFound = false;
+      map.forEachFeatureAtPixel(e.pixel, (feature) => {
+        if (featureFound) return;
+        const dino = (feature as Feature<Point>).get('dino') as Dinosaur | undefined;
+        if (dino) {
+          map.getView().animate({ center: fromLonLat([dino.lng, dino.lat]), zoom: 6, duration: 500 });
+          onMarkerClick(dino);
+          featureFound = true;
+        }
+      }, { hitTolerance: 5 }); // Add hitTolerance to make selection easier
     };
-    
+  
     map.on('click', clickHandler);
-    
+  
     return () => {
       map.un('click', clickHandler);
     };
@@ -100,7 +115,7 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
         });
         feature.setStyle(new Style({
             image: new Icon({
-                src: dinoIconSVG,
+                src: createDinoIcon(dino.type),
                 scale: 1.5,
                 anchor: [0.5, 1]
             })

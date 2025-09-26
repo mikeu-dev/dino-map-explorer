@@ -46,15 +46,35 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
       }),
     });
     setMap(initialMap);
+    
+    const clickHandler = (e: any) => {
+        let featureFound = false;
+        initialMap.forEachFeatureAtPixel(e.pixel, (feature) => {
+            const dino = (feature as Feature<Point>).get('dino') as Dinosaur;
+            if (dino) {
+                initialMap.getView().animate({ center: fromLonLat([dino.lng, dino.lat]), zoom: 6, duration: 500 });
+                onMarkerClick(dino);
+                featureFound = true;
+            }
+        });
+    };
+
+    initialMap.on('click', clickHandler);
 
     return () => {
+      initialMap.un('click', clickHandler);
       initialMap.setTarget(undefined);
     };
-  }, []);
+  }, [onMarkerClick]);
 
   useEffect(() => {
     if (!map) return;
 
+    // Remove existing vector layers
+    map.getLayers().getArray()
+      .filter(layer => layer instanceof VectorLayer)
+      .forEach(layer => map.removeLayer(layer));
+      
     const vectorSource = new VectorSource({
         features: dinos.map(dino => {
             const feature = new Feature({
@@ -75,26 +95,18 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
         source: vectorSource
     });
 
-    map.getLayers().getArray().filter(layer => layer instanceof VectorLayer).forEach(layer => map.removeLayer(layer));
     map.addLayer(vectorLayer);
 
-    map.on('click', (e) => {
-        let featureFound = false;
-        map.forEachFeatureAtPixel(e.pixel, (feature) => {
-            const dino = (feature as Feature<Point>).get('dino') as Dinosaur;
-            if (dino) {
-                map.getView().animate({ center: fromLonLat([dino.lng, dino.lat]), zoom: 6, duration: 500 });
-                onMarkerClick(dino);
-                featureFound = true;
-            }
-        });
-    });
-
-  }, [map, dinos, onMarkerClick]);
+  }, [map, dinos]);
 
   useEffect(() => {
     if (!map || !popupRef.current) return;
 
+    const popupOverlay = map.getOverlays().getArray().find(overlay => overlay.getElement() === popupRef.current);
+    if (popupOverlay) {
+        map.removeOverlay(popupOverlay);
+    }
+    
     const popup = new Overlay({
       element: popupRef.current,
       positioning: 'bottom-center',

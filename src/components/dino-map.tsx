@@ -29,7 +29,6 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
   const mapRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
-  const clickHandlerRef = useRef<((e: any) => void) | null>(null);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -49,25 +48,17 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
     setMap(initialMap);
     
     return () => {
-      if (clickHandlerRef.current) {
-        initialMap.un('click', clickHandlerRef.current);
-      }
       initialMap.setTarget(undefined);
     };
   }, []);
 
   useEffect(() => {
     if (!map) return;
-
-    // Remove previous click handler
-    if (clickHandlerRef.current) {
-      map.un('click', clickHandlerRef.current);
-    }
     
-    // Define the new click handler
-    const newClickHandler = (e: any) => {
+    const clickHandler = (e: any) => {
         let featureFound = false;
         map.forEachFeatureAtPixel(e.pixel, (feature) => {
+            if (featureFound) return;
             const dino = (feature as Feature<Point>).get('dino') as Dinosaur;
             if (dino) {
                 map.getView().animate({ center: fromLonLat([dino.lng, dino.lat]), zoom: 6, duration: 500 });
@@ -77,15 +68,22 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
         });
     };
     
-    // Add the new click handler and store it in the ref
-    map.on('click', newClickHandler);
-    clickHandlerRef.current = newClickHandler;
+    map.on('click', clickHandler);
     
-    // Remove existing vector layers
+    return () => {
+      map.un('click', clickHandler);
+    };
+  }, [map, onMarkerClick]);
+
+
+  useEffect(() => {
+    if (!map) return;
+      
+    // Remove existing vector layers to prevent duplicates
     map.getLayers().getArray()
       .filter(layer => layer instanceof VectorLayer)
       .forEach(layer => map.removeLayer(layer));
-      
+
     const vectorSource = new VectorSource({
         features: dinos.map(dino => {
             const feature = new Feature({
@@ -103,19 +101,22 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
     });
 
     const vectorLayer = new VectorLayer({
-        source: vectorSource
+        source: vectorSource,
+        // Setting a high z-index to ensure it's on top of the base layer
+        zIndex: 10
     });
 
     map.addLayer(vectorLayer);
 
-  }, [map, dinos, onMarkerClick]);
+  }, [map, dinos]);
 
   useEffect(() => {
     if (!map || !popupRef.current) return;
 
-    const popupOverlay = map.getOverlays().getArray().find(overlay => overlay.getElement() === popupRef.current);
-    if (popupOverlay) {
-        map.removeOverlay(popupOverlay);
+    // Check if an overlay with this element already exists and remove it
+    const existingOverlay = map.getOverlays().getArray().find(overlay => overlay.getElement() === popupRef.current);
+    if (existingOverlay) {
+        map.removeOverlay(existingOverlay);
     }
     
     const popup = new Overlay({
@@ -130,6 +131,11 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
       popup.setPosition(fromLonLat([selectedDino.lng, selectedDino.lat]));
     } else {
       popup.setPosition(undefined);
+    }
+    
+    // Cleanup overlay on component unmount
+    return () => {
+        map.removeOverlay(popup);
     }
   }, [map, selectedDino]);
 

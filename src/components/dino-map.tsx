@@ -29,6 +29,7 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
   const mapRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
+  const clickHandlerRef = useRef<((e: any) => void) | null>(null);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -47,29 +48,39 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
     });
     setMap(initialMap);
     
-    const clickHandler = (e: any) => {
+    return () => {
+      if (clickHandlerRef.current) {
+        initialMap.un('click', clickHandlerRef.current);
+      }
+      initialMap.setTarget(undefined);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!map) return;
+
+    // Remove previous click handler
+    if (clickHandlerRef.current) {
+      map.un('click', clickHandlerRef.current);
+    }
+    
+    // Define the new click handler
+    const newClickHandler = (e: any) => {
         let featureFound = false;
-        initialMap.forEachFeatureAtPixel(e.pixel, (feature) => {
+        map.forEachFeatureAtPixel(e.pixel, (feature) => {
             const dino = (feature as Feature<Point>).get('dino') as Dinosaur;
             if (dino) {
-                initialMap.getView().animate({ center: fromLonLat([dino.lng, dino.lat]), zoom: 6, duration: 500 });
+                map.getView().animate({ center: fromLonLat([dino.lng, dino.lat]), zoom: 6, duration: 500 });
                 onMarkerClick(dino);
                 featureFound = true;
             }
         });
     };
-
-    initialMap.on('click', clickHandler);
-
-    return () => {
-      initialMap.un('click', clickHandler);
-      initialMap.setTarget(undefined);
-    };
-  }, [onMarkerClick]);
-
-  useEffect(() => {
-    if (!map) return;
-
+    
+    // Add the new click handler and store it in the ref
+    map.on('click', newClickHandler);
+    clickHandlerRef.current = newClickHandler;
+    
     // Remove existing vector layers
     map.getLayers().getArray()
       .filter(layer => layer instanceof VectorLayer)
@@ -97,7 +108,7 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
 
     map.addLayer(vectorLayer);
 
-  }, [map, dinos]);
+  }, [map, dinos, onMarkerClick]);
 
   useEffect(() => {
     if (!map || !popupRef.current) return;

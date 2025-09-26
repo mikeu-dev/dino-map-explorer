@@ -23,15 +23,16 @@ interface DinoMapProps {
   onCloseClick: () => void;
 }
 
-const dinoIconSVG = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="hsl(181 49% 46%)" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)]"><path d="M14.2 8.15c-.32.4-.69.75-1.12.98-1.55.85-3.32.44-4.3-1.02-.91-1.38-.63-3.23.6-4.47.19-.2.4-.38.62-.55 2.4-1.83 5.38-1.4 7.08.8.8.98 1.13 2.22.95 3.44" /><path d="M5.5 13.5c-1.34.42-2.68.2-3.7-.62-1.4-1.13-1.6-3.05-.68-4.43" /><path d="M12.5 21.5c-1.42.02-2.81-.38-3.93-1.2-2.13-1.55-2.6-4.4-1.02-6.49.1-.13.2-.25.32-.37" /><path d="M19.5 18.5c.32-1.38.03-2.88-.8-3.95-1.18-1.52-3.15-2.1-4.9-1.53" /></svg>`;
+const dinoIconSVG = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="hsl(181 49% 46%)" stroke="%23000" stroke-width="0.5"><path d="M14.2 8.15c-.32.4-.69.75-1.12.98-1.55.85-3.32.44-4.3-1.02-.91-1.38-.63-3.23.6-4.47.19-.2.4-.38.62-.55 2.4-1.83 5.38-1.4 7.08.8.8.98 1.13 2.22.95 3.44" /><path d="M5.5 13.5c-1.34.42-2.68.2-3.7-.62-1.4-1.13-1.6-3.05-.68-4.43" /><path d="M12.5 21.5c-1.42.02-2.81-.38-3.93-1.2-2.13-1.55-2.6-4.4-1.02-6.49.1-.13.2-.25.32-.37" /><path d="M19.5 18.5c.32-1.38.03-2.88-.8-3.95-1.18-1.52-3.15-2.1-4.9-1.53" /></svg>`)}`;
 
 export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: DinoMapProps) {
   const mapRef = useRef<HTMLDivElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<Map | null>(null);
+  const [vectorLayer, setVectorLayer] = useState<VectorLayer<VectorSource<Point>> | null>(null);
 
   useEffect(() => {
-    if (!mapRef.current) return;
+    if (!mapRef.current || map) return;
 
     const initialMap = new Map({
       target: mapRef.current,
@@ -45,16 +46,24 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
         zoom: 2,
       }),
     });
+
+    const newVectorLayer = new VectorLayer({
+      source: new VectorSource(),
+      zIndex: 10,
+    });
+    initialMap.addLayer(newVectorLayer);
+    
     setMap(initialMap);
+    setVectorLayer(newVectorLayer);
     
     return () => {
       initialMap.setTarget(undefined);
     };
-  }, []);
-
+  }, [map]);
+  
   useEffect(() => {
     if (!map) return;
-    
+
     const clickHandler = (e: any) => {
         let featureFound = false;
         map.forEachFeatureAtPixel(e.pixel, (feature) => {
@@ -75,50 +84,36 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
     };
   }, [map, onMarkerClick]);
 
-
   useEffect(() => {
-    if (!map) return;
-      
-    // Remove existing vector layers to prevent duplicates
-    map.getLayers().getArray()
-      .filter(layer => layer instanceof VectorLayer)
-      .forEach(layer => map.removeLayer(layer));
+    if (!vectorLayer) return;
 
-    const vectorSource = new VectorSource({
-        features: dinos.map(dino => {
-            const feature = new Feature({
-                geometry: new Point(fromLonLat([dino.lng, dino.lat])),
-                dino: dino
-            });
-            feature.setStyle(new Style({
-                image: new Icon({
-                    src: dinoIconSVG,
-                    scale: 1.5,
-                })
-            }));
-            return feature;
-        })
+    const vectorSource = vectorLayer.getSource();
+    if (!vectorSource) return;
+
+    vectorSource.clear();
+    
+    const features = dinos.map(dino => {
+        const feature = new Feature({
+            geometry: new Point(fromLonLat([dino.lng, dino.lat])),
+            dino: dino
+        });
+        feature.setStyle(new Style({
+            image: new Icon({
+                src: dinoIconSVG,
+                scale: 1.5,
+                anchor: [0.5, 1]
+            })
+        }));
+        return feature;
     });
 
-    const vectorLayer = new VectorLayer({
-        source: vectorSource,
-        // Setting a high z-index to ensure it's on top of the base layer
-        zIndex: 10
-    });
+    vectorSource.addFeatures(features);
 
-    map.addLayer(vectorLayer);
-
-  }, [map, dinos]);
+  }, [dinos, vectorLayer]);
 
   useEffect(() => {
     if (!map || !popupRef.current) return;
 
-    // Check if an overlay with this element already exists and remove it
-    const existingOverlay = map.getOverlays().getArray().find(overlay => overlay.getElement() === popupRef.current);
-    if (existingOverlay) {
-        map.removeOverlay(existingOverlay);
-    }
-    
     const popup = new Overlay({
       element: popupRef.current,
       positioning: 'bottom-center',
@@ -133,9 +128,11 @@ export function DinoMap({ dinos, selectedDino, onMarkerClick, onCloseClick }: Di
       popup.setPosition(undefined);
     }
     
-    // Cleanup overlay on component unmount
     return () => {
-        map.removeOverlay(popup);
+        const existingOverlay = map.getOverlays().getArray().find(overlay => overlay.getElement() === popupRef.current);
+        if (existingOverlay) {
+            map.removeOverlay(existingOverlay);
+        }
     }
   }, [map, selectedDino]);
 
